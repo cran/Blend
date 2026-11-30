@@ -1,13 +1,13 @@
 #' Plot a Blend object
 #'
-#' Plot the intercept function and the identified varying effects with pointwise posterior credible intervals.
+#' Plot the intercept function and the identified varying effects.
 #'
 #' @param x A fitted Blend object.
 #' @param sparse Logical value indicating whether a sparse model is used.
-#' @param prob probability for credible interval, between 0 and 1. e.g. prob=0.95 leads to 95\% credible interval.
+#' @param prob Probability for credible interval, between 0 and 1. e.g. prob=0.95 leads to 95\% credible interval.
 #' @param n.grid The number of evaluation grid points. The default is 200.
 #' @usage plot_Blend(x, sparse, prob=0.95, n.grid=200)
-#' @return Plots of the intercept function and selected coefficient functions.
+#' @return Plots of the intercept function and the identified varying effects.
 #' @seealso \code{\link{Blend}}
 #'
 #' @examples
@@ -16,8 +16,11 @@
 #' plot_Blend(fit,sparse=TRUE)
 #'
 #' @export
+
 plot_Blend = function(x, sparse, prob=0.95, n.grid=200){
+
   pe = LL = UL = NULL
+
   ## Model settings
 
   q = x$basis$q
@@ -34,14 +37,12 @@ plot_Blend = function(x, sparse, prob=0.95, n.grid=200){
 
   ## Posterior samples after burn-in
 
-  keep = seq.int(x$burn.in+1L, x$iterations)
-
-  GS.alpha = x$posterior$GS.alpha[keep, , drop=FALSE]
-  GS.eta = x$posterior$GS.eta[keep, , drop=FALSE]
+  GS.alpha = x$posterior$GS.alpha
+  GS.eta = x$posterior$GS.eta
 
   if(structural){
 
-    GS.beta = x$posterior$GS.beta[keep, , drop=FALSE]
+    GS.beta = x$posterior$GS.beta
 
   }
 

@@ -11,15 +11,15 @@ plot_Blend(x, sparse, prob=0.95, n.grid=200)
 
 \item{sparse}{Logical value indicating whether a sparse model is used.}
 
-\item{prob}{probability for credible interval, between 0 and 1. e.g. prob=0.95 leads to 95\% credible interval.}
+\item{prob}{Probability for credible interval, between 0 and 1. e.g. prob=0.95 leads to 95\% credible interval.}
 
 \item{n.grid}{The number of evaluation grid points. The default is 200.}
 }
 \value{
-Plots of the intercept function and selected coefficient functions.
+Plots of the intercept function and the identified varying effects.
 }
 \description{
-Plot the intercept function and the identified varying effects with pointwise posterior credible intervals.
+Plot the intercept function and the identified varying effects.
 }
 \examples{
 data(dat)

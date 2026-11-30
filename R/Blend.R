@@ -14,7 +14,7 @@
 #' @param structural logical flag. If TRUE, the coefficient functions with varying effects and constant effects will be penalized separately.
 #' @return an object of class `Blend' is returned, which is a list with component:
 #' \item{posterior}{the posteriors of coefficients.}
-#' \item{coefficient}{the posterior estimates of the model coefficients.}
+#' \item{coefficient}{the posterior estimates of coefficients.}
 #' \item{burn.in}{the total number of burn-ins.}
 #' \item{iterations}{the total number of iterations.}
 #' \item{structural}{a logical value indicating whether the structural model is used.}
@@ -101,62 +101,180 @@
 #'
 #' @export
 
-Blend <- function(y,x,t,J,kn,degree,iterations=10000, burn.in=NULL, robust=TRUE, sparse=TRUE, structural=TRUE)
+Blend <- function(y, x, t, J, kn, degree,
+                  iterations=10000, burn.in=NULL,
+                  robust=TRUE, sparse=TRUE,
+                  structural=TRUE)
 {
-  x = as.matrix(x); kn = as.integer(kn); degree = as.integer(degree)
-  m = ncol(x)-1
-  u = as.matrix(stats::pnorm((t-mean(t))/stats::sd(t)))
-  n = length(u)
-  q = kn + degree + 1
-  u.k = seq(0, 1, length=kn+2)[-c(1,kn+2)]
-  Knots = as.numeric(stats::quantile(u, u.k))
-  pi.u = splines::bs(u, knots=Knots, intercept=TRUE, degree=degree)[,1:(q)]
+  x = as.matrix(x)
+  kn = as.integer(kn)
+  degree = as.integer(degree)
 
-  if(iterations<1) stop("iterations must be a positive integer.")
-  if(is.null(burn.in)){
-    BI = floor(iterations/2)
-  }else if(burn.in>=1){
-    BI = as.integer(burn.in)
-  }else{
-    stop("burn.in must be a positive integer.")
+  m = ncol(x)-1
+
+  u = as.matrix(stats::pnorm((t-mean(t))/stats::sd(t)))
+
+  n = length(u)
+  q = kn+degree+1
+
+  u.k = seq(0, 1, length.out=kn+2)[-c(1, kn+2)]
+
+  Knots = as.numeric(stats::quantile(u, u.k))
+
+  pi.u = splines::bs(
+    u,
+    knots=Knots,
+    intercept=TRUE,
+    degree=degree
+  )
+
+  ## Burn-in
+
+  if(iterations < 1 || iterations != floor(iterations)){
+    stop("iterations must be a positive integer.")
   }
-  if(iterations<=BI) stop("iterations must be larger than burn.in.")
+
+  if(is.null(burn.in)){
+
+    BI = floor(iterations/2)
+
+  }else if(burn.in >= 0 && burn.in == floor(burn.in)){
+
+    BI = as.integer(burn.in)
+
+  }else{
+
+    stop("burn.in must be a non-negative integer.")
+
+  }
+
+  if(iterations <= BI){
+    stop("iterations must be larger than burn.in.")
+  }
+
+  keep = seq.int(BI+1L, iterations)
+
+  ## Structured identification
+
   if(structural){
-      pi.u = cbind(1,pi.u[,-1])
-      Pi = apply(x, 2, function(x) x*pi.u)
-      X1 = matrix(Pi[,1], nrow=n)             # intercept
-      X2 = Pi[c(1:n), -1]                     # constant part
-      X3 = matrix(Pi[-c(1:n), -1], nrow=n)    # varying part
-      out = LONBVSS_SI(y,X1,X2,X3,J,q,iterations,robust,quant=0.5,sparse)
-      INT = apply(out$posterior$GS.alpha[-c(1:BI),,drop=FALSE], 2, stats::median)
-      CC = apply(out$posterior$GS.beta[-c(1:BI),,drop=FALSE], 2, stats::median)
-      VV = apply(out$posterior$GS.eta[-c(1:BI),,drop=FALSE], 2, stats::median)
-      coeff = cbind(INT, rbind(CC, matrix(VV, nrow = q-1)))
-    }else{
-      xx1 = as.data.frame(matrix(0, n, (m+1)*q))
-      for(j in 1:(m+1)){
-        last = j*q; first = last-q+1
-        xx1[,first:last] = pi.u*x[,j]
-      }
-      xx1 = as.matrix(xx1)
-      X2=xx1[,-(1:q)]
-      X1=pi.u
-      out = LONBVSS(y,X1,X2,J,m,q,iterations,robust,quant=0.5,sparse)
-      INT = apply(out$posterior$GS.alpha[-c(1:BI),,drop=FALSE], 2, stats::median)
-      VV = apply(out$posterior$GS.eta[-c(1:BI),,drop=FALSE], 2, stats::median)
-      coeff = cbind(INT, matrix(VV, nrow = q))
+
+    pi.u = cbind(1, pi.u[, -1, drop=FALSE])
+
+    Pi = apply(x, 2, function(x) x*pi.u)
+
+    X1 = matrix(Pi[, 1], nrow=n)
+
+    X2 = Pi[seq_len(n), -1, drop=FALSE]
+
+    X3 = matrix(
+      Pi[-seq_len(n), -1, drop=FALSE],
+      nrow=n
+    )
+
+    out = LONBVSS_SI(
+      y, X1, X2, X3, J, q,
+      iterations, robust,
+      quant=0.5, sparse=sparse
+    )
+
+  }else{
+
+    ## Without structured identification
+
+    xx1 = matrix(0, n, (m+1)*q)
+
+    for(j in seq_len(m+1)){
+
+      last = j*q
+      first = last-q+1
+
+      xx1[, first:last] = pi.u*x[, j]
 
     }
-  colnames(coeff) = c("intercept",c(1:m))
-  rownames(coeff) = paste("basis", 0:(q-1), sep="")
-  basis = list(q=q, kn=kn, degree=degree, t=t,m = m,u=u)
-  fit = list(
-    posterior = out$posterior,
-    coefficient = coeff,
-    burn.in = BI,
-    iterations = iterations,
-    structural = structural
+
+    X2 = xx1[, -seq_len(q), drop=FALSE]
+
+    X1 = pi.u
+
+    out = LONBVSS(
+      y, X1, X2, J, m, q,
+      iterations, robust,
+      quant=0.5, sparse=sparse
+    )
+
+  }
+
+  ## Remove burn-in samples
+
+  posterior = lapply(out$posterior, function(z){
+
+    if(is.null(z)){
+      return(NULL)
+    }
+
+    z[keep, , drop=FALSE]
+
+  })
+
+  ## Posterior coefficient estimates
+
+  INT = apply(
+    posterior$GS.alpha,
+    2, stats::median
   )
+
+  VV = apply(
+    posterior$GS.eta,
+    2, stats::median
+  )
+
+  if(structural){
+
+    CC = apply(
+      posterior$GS.beta,
+      2, stats::median
+    )
+
+    coeff = cbind(
+      INT,
+      rbind(CC, matrix(VV, nrow=q-1))
+    )
+
+  }else{
+
+    coeff = cbind(
+      INT,
+      matrix(VV, nrow=q)
+    )
+
+  }
+
+  colnames(coeff) = c("intercept", seq_len(m))
+
+  rownames(coeff) = paste0("basis", 0:(q-1))
+
+  ## Basis information
+
+  basis = list(
+    q=q,
+    kn=kn,
+    degree=degree,
+    t=t,
+    m=m,
+    u=u
+  )
+
+  ## Output
+
+  fit = list(
+    posterior=posterior,
+    coefficient=coeff,
+    burn.in=BI,
+    iterations=iterations,
+    structural=structural
+  )
+
   fit$basis = basis
+
   fit
 }
